@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>労務BPO 見積もり自動生成ツール</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:-apple-system,BlinkMacSystemFont,'Hiragino Sans','Yu Gothic UI',sans-serif;background:#f0ede8;color:#1a1a1a;font-size:14px;line-height:1.6;min-height:100vh;}
+
+.header{background:#1a1a1a;color:#fff;padding:1rem 2rem;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:100;}
+.header h1{font-size:15px;font-weight:500;letter-spacing:.03em;}
+.badge{font-size:11px;background:#2a5a2a;color:#9fe09f;padding:3px 10px;border-radius:20px;}
+
+.main{max-width:1000px;margin:0 auto;padding:1.5rem 1.5rem 5rem;}
+
+.card{background:#fff;border:1px solid #e0ddd8;border-radius:12px;overflow:hidden;margin-bottom:1rem;}
+.card-head{display:flex;align-items:center;gap:12px;padding:.9rem 1.25rem;border-bottom:1px solid #f0ede8;}
+.step-num{width:24px;height:24px;border-radius:50%;background:#1a1a1a;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;flex-shrink:0;}
+.step-num.done{background:#2a7a2a;}
+.card-title{font-size:14px;font-weight:600;}
+.card-sub{font-size:12px;color:#888;margin-left:auto;}
+.card-body{padding:1.25rem;}
+
+/* Upload */
+.upload-area{border:2px dashed #ccc;border-radius:10px;padding:1.5rem;text-align:center;cursor:pointer;transition:all .2s;background:#fafaf8;}
+.upload-area:hover,.upload-area.dragover{border-color:#1a1a1a;background:#f5f4f0;}
+.upload-area.uploaded{border-color:#2a7a2a;border-style:solid;background:#f0faf0;}
+.upload-icon{font-size:24px;margin-bottom:6px;}
+.upload-text{font-size:13px;color:#666;}
+.upload-fname{font-size:13px;color:#2a7a2a;font-weight:500;margin-top:4px;}
+.info-box{background:#f0f7ff;border:1px solid #c0d8f0;border-radius:7px;padding:8px 12px;font-size:12px;color:#1a4a8a;margin-top:8px;}
+
+/* parsed preview */
+.parsed-box{margin-top:1rem;background:#f5f4f0;border-radius:8px;padding:1rem;display:none;}
+.parsed-box.show{display:block;}
+.parsed-label{font-size:11px;font-weight:700;color:#666;text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;}
+.parsed-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;}
+.pi .pl{font-size:11px;color:#888;}
+.pi .pv{font-size:13px;font-weight:500;}
+
+/* 申し送り */
+.field{display:flex;flex-direction:column;gap:5px;}
+.field label{font-size:12px;font-weight:600;color:#555;}
+.field textarea,.field input,.field select{font-size:13px;padding:8px 10px;border:1px solid #ddd;border-radius:7px;background:#fafaf8;color:#1a1a1a;font-family:inherit;width:100%;}
+.field textarea{resize:vertical;min-height:90px;line-height:1.6;}
+.field input:focus,.field textarea:focus,.field select:focus{outline:none;border-color:#999;background:#fff;}
+.fg2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.fg3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;}
+
+/* 委託範囲 */
+.scope-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:4px;}
+.scope-item{border:1.5px solid #e0ddd8;border-radius:10px;padding:.9rem 1rem;cursor:pointer;transition:all .15s;user-select:none;}
+.scope-item:hover{border-color:#aaa;background:#fafaf8;}
+.scope-item.active{border-color:#1a1a1a;background:#f5f4f0;}
+.scope-item input[type=checkbox]{display:none;}
+.scope-icon{font-size:20px;margin-bottom:4px;}
+.scope-name{font-size:13px;font-weight:600;color:#1a1a1a;}
+.scope-desc{font-size:11px;color:#888;margin-top:2px;line-height:1.4;}
+.scope-hint{font-size:11px;color:#888;margin-top:8px;}
+
+/* 見積もりテーブル */
+.est-section-title{font-size:12px;font-weight:700;color:#2F5496;background:#e8f0fa;padding:6px 10px;border-radius:6px;margin:14px 0 6px;display:flex;align-items:center;justify-content:space-between;}
+.est-section-title.sys{color:#5a3a8a;background:#f0eafa;}
+.est-section-title .toggle-btn{font-size:11px;cursor:pointer;color:#5580cc;background:none;border:none;font-family:inherit;}
+.est-row{display:grid;grid-template-columns:minmax(0,1fr) 80px 80px 70px 32px;gap:6px;align-items:center;padding:5px 2px;border-bottom:1px solid #f5f4f0;}
+.est-row:last-child{border-bottom:none;}
+.est-row.disabled{opacity:.35;}
+.est-label{font-size:12px;color:#1a1a1a;line-height:1.4;}
+.est-input{font-size:13px;padding:4px 7px;border:1px solid #ddd;border-radius:6px;background:#f0f7ff;text-align:right;width:100%;font-family:inherit;color:#1a4a8a;}
+.est-input:focus{outline:none;border-color:#5580cc;background:#fff;}
+.est-input.manual{background:#fff8e6;border-color:#e0b860;color:#7a5000;}
+.est-total{font-size:12px;color:#888;text-align:right;font-variant-numeric:tabular-nums;}
+.est-del{width:28px;height:28px;border:none;background:none;cursor:pointer;color:#ccc;font-size:16px;display:flex;align-items:center;justify-content:center;border-radius:4px;}
+.est-del:hover{background:#fff0f0;color:#cc4444;}
+.est-header{display:grid;grid-template-columns:minmax(0,1fr) 80px 80px 70px 32px;gap:6px;padding:4px 2px 8px;border-bottom:2px solid #e0ddd8;margin-bottom:2px;}
+.est-header span{font-size:11px;font-weight:600;color:#888;text-align:right;}
+.est-header span:first-child{text-align:left;}
+
+/* カスタム追加 */
+.add-row-form{display:grid;grid-template-columns:1fr 80px 80px auto;gap:6px;margin-top:8px;align-items:center;}
+.add-row-form input{font-size:12px;padding:5px 8px;border:1px solid #ddd;border-radius:6px;background:#fafaf8;font-family:inherit;}
+.add-row-form input:focus{outline:none;border-color:#999;}
+.btn-add-row{background:#f0f0f0;border:none;border-radius:6px;padding:5px 12px;font-size:12px;cursor:pointer;white-space:nowrap;font-family:inherit;}
+.btn-add-row:hover{background:#e0e0e0;}
+
+/* サマリー */
+.summary-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#e0ddd8;border:1px solid #e0ddd8;border-radius:10px;overflow:hidden;margin-top:1.5rem;}
+.si{background:#fff;padding:.9rem 1.25rem;}
+.sl{font-size:11px;color:#888;text-transform:uppercase;letter-spacing:.04em;margin-bottom:3px;}
+.sv{font-size:21px;font-weight:600;letter-spacing:-.02em;}
+.ss{font-size:11px;color:#aaa;margin-top:2px;}
+
+.action-bar{display:flex;justify-content:flex-end;gap:10px;margin-top:1.5rem;}
+.btn-primary{background:#1a1a1a;color:#fff;border:none;border-radius:8px;padding:12px 28px;font-size:14px;font-weight:500;cursor:pointer;font-family:inherit;}
+.btn-primary:hover{background:#333;}
+.btn-ghost{background:#fff;color:#1a1a1a;border:1px solid #ddd;border-radius:8px;padding:11px 20px;font-size:13px;cursor:pointer;font-family:inherit;}
+.btn-ghost:hover{background:#f5f4f0;}
+
+@media(max-width:640px){
+  .scope-grid{grid-template-columns:1fr 1fr;}
+  .parsed-grid{grid-template-columns:1fr 1fr;}
+  .fg2,.fg3{grid-template-columns:1fr;}
+  .summary-bar{grid-template-columns:1fr;}
+  .est-row,.est-header{grid-template-columns:minmax(0,1fr) 68px 68px 58px 28px;}
+}</style>
+</head>
+<body>
+<div class="header">
+  <h1>労務BPO 見積もり自動生成ツール</h1>
+  <span class="badge">完全無料・API不要</span>
+</div>
+
+<div class="main">
+
+<!-- STEP1: アップロード -->
+<div class="card">
+  <div class="card-head">
+    <div class="step-num" id="sn1">1</div>
+    <div class="card-title">ヒアリングシートをアップロード</div>
+    <div class="card-sub">.xlsx</div>
+  </div>
+  <div class="card-body">
+    <div class="upload-area" id="uploadArea" onclick="document.getElementById('fi').click()"
+         ondragover="dov(event)" ondragleave="dol(event)" ondrop="ddr(event)">
+      <div class="upload-icon">📄</div>
+      <div class="upload-text"><strong>クリックまたはドラッグ＆ドロップ</strong></div>
+      <div class="upload-fname" id="ufname"></div>
+    </div>
+    <input type="file" id="fi" accept=".xlsx" style="display:none" onchange="onFile(event)">
+    <div class="info-box">🔒 ファイルはブラウザ内のみで処理されます。外部サーバーには一切送信されません。</div>
+    <div class="parsed-box" id="parsedBox">
+      <div class="parsed-label">読み込んだ情報</div>
+      <div class="parsed-grid" id="parsedGrid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- STEP2: 申し送り -->
+<div class="card">
+  <div class="card-head">
+    <div class="step-num">2</div>
+    <div class="card-title">営業からの申し送り</div>
+    <div class="card-sub">委託範囲の判断に使用</div>
+  </div>
+  <div class="card-body">
+    <div class="field">
+      <textarea id="salesNote" placeholder="例：
+・まずは入退社手続き（手作業）の巻き取りから開始。
+・給与計算は現在25時間かかっており、翌月から委託希望。
+・勤怠チェックはCBAが既に対応中のため今回は対象外。
+・3/23開始で調整中。中長期でシステムリプレイスも検討。"></textarea>
+    </div>
+  </div>
+</div>
+
+<!-- STEP3: 委託範囲 -->
+<div class="card">
+  <div class="card-head">
+    <div class="step-num" id="sn3">3</div>
+    <div class="card-title">委託範囲を選択</div>
+    <div class="card-sub">申し送りを参考に確認・調整してください</div>
+  </div>
+  <div class="card-body">
+    <div class="scope-grid" id="scopeGrid">
+      <!-- JSで描画 -->
+    </div>
+    <div class="scope-hint">💡 申し送りの内容から自動でON/OFFを推定します。クリックで変更できます。</div>
+  </div>
+</div>
+
+<!-- STEP4: 基本情報 -->
+<div class="card">
+  <div class="card-head">
+    <div class="step-num" id="sn4">4</div>
+    <div class="card-title">基本情報</div>
+    <div class="card-sub">自動入力済み・編集可</div>
+  </div>
+  <div class="card-body">
+    <div class="fg3" style="margin-bottom:10px;">
+      <div class="field"><label>会社名</label><input type="text" id="f_company" placeholder="株式会社〇〇"></div>
+      <div class="field"><label>従業員数（名）</label><input type="number" id="f_emp" min="1" oninput="autoFill()"></div>
+      <div class="field"><label>拠点数</label><input type="number" id="f_offices" min="1" oninput="autoFill()"></div>
+    </div>
+    <div class="fg3" style="margin-bottom:10px;">
+      <div class="field"><label>月平均入社数（名）</label><input type="number" id="f_nyusha" min="0" oninput="autoFill()"></div>
+      <div class="field"><label>月平均退社数（名）</label><input type="number" id="f_taisha" min="0" oninput="autoFill()"></div>
+      <div class="field"><label>月額変更・身上変更（名）</label><input type="number" id="f_henkou" min="0" oninput="autoFill()"></div>
+    </div>
+    <div class="fg2">
+      <div class="field"><label>勤怠システム</label><input type="text" id="f_kintai" placeholder="勤怠奉行クラウド"></div>
+      <div class="field"><label>給与システム</label><input type="text" id="f_kyuyo" placeholder="給与奉行クラウド"></div>
+    </div>
+  </div>
+</div>
+
+<!-- STEP5: 見積もり明細 -->
+<div class="card">
+  <div class="card-head">
+    <div class="step-num" id="sn5">5</div>
+    <div class="card-title">見積もり明細</div>
+    <div class="card-sub">青＝自動入力　黄＝手動変更済み　件数は直接編集可</div>
+  </div>
+  <div class="card-body">
+    <div id="estTable"></div>
+
+    <!-- カスタム行追加 -->
+    <div style="margin-top:14px;padding-top:12px;border-top:1px solid #eee;">
+      <div style="font-size:12px;font-weight:600;color:#555;margin-bottom:6px;">＋ カスタム項目を追加</div>
+      <div class="add-row-form">
+        <input type="text" id="add_label" placeholder="業務名を入力">
+        <input type="number" id="add_min" placeholder="分/件" min="1">
+        <input type="number" id="add_count" placeholder="件数" min="0">
+        <button class="btn-add-row" onclick="addCustomRow()">追加</button>
+      </div>
+    </div>
+
+    <div class="summary-bar">
+      <div class="si"><div class="sl">月間業務時間（安定後）</div><div class="sv" id="s_h">-</div><div class="ss">時間／月</div></div>
+      <div class="si"><div class="sl">月額見積金額</div><div class="sv" id="s_p">-</div><div class="ss">円／月（税別）</div></div>
+      <div class="si"><div class="sl">単価</div>
+        <div style="display:flex;align-items:baseline;gap:4px;margin-top:2px;">
+          <input type="number" id="f_unit" value="7500" min="1000" style="font-size:18px;font-weight:600;width:90px;border:none;border-bottom:2px solid #ccc;background:transparent;font-family:inherit;text-align:right;" oninput="recalc()">
+          <span style="font-size:13px;color:#888;">円/時間</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="action-bar">
+  <button class="btn-ghost" onclick="resetAll()">リセット</button>
+  <button class="btn-primary" onclick="downloadExcel()">📥 Excelダウンロード</button>
+</div>
+
+</div><!-- /main -->
+
+<script>
+// ========== 委託範囲定義 ==========
+const SCOPES = [
+  { id:'kyuyo',      icon:'💴', name:'給与計算',       desc:'給与計算・明細発行・FBデータ作成',         keywords:['給与計算','給与','payroll','明細'] },
+  { id:'kintai',     icon:'🕐', name:'勤怠管理',       desc:'勤怠チェック・エラー対応・確定処理',       keywords:['勤怠','タイムカード','kintai'] },
+  { id:'nyutai',     icon:'👥', name:'入退社手続き',   desc:'入社・退社のシステム登録・社労士連携',     keywords:['入退社','入社','退社','入退','onboarding'] },
+  { id:'henkou',     icon:'📝', name:'各種変更手続',   desc:'月額変更・身上変更・異動届・住民税',       keywords:['変更','月額変更','身上','住民税','異動'] },
+  { id:'yukyu',      icon:'🌿', name:'有給管理',       desc:'有給残管理・フリーバカンス入力',           keywords:['有給','有休','フリーバカンス'] },
+  { id:'nenmatsu',   icon:'📋', name:'年次処理',       desc:'年末調整・算定基礎・労働保険',             keywords:['年末調整','算定','労働保険','年次'] },
+  { id:'sys_kyuyo',  icon:'⚙️', name:'給与システム導入', desc:'給与システムの初期設定・移行・検証',     keywords:['給与システム','給与導入','システム導入','system','リプレイス','移行'] },
+  { id:'sys_kintai', icon:'🔧', name:'勤怠システム導入', desc:'勤怠システムの初期設定・移行・検証',     keywords:['勤怠システム','勤怠導入','システム導入','system','リプレイス','移行'] },
+];
+
+// ========== タスクマスタ ==========
+// scopeId: 紐付く委託範囲。'always'は常に表示
+const TASK_MASTER = [
+  // 勤怠
+  { id:'kintai_check',   scope:'kintai',  label:'勤怠チェック（データチェック（締めまで））', minPP:240, countKey:'fixed1',   defCount:1,  note:'月1回' },
+  { id:'kintai_error',   scope:'kintai',  label:'勤怠不備連絡・修正等（未確定者確定処理）',  minPP:15,  countKey:'error',    defCount:10, note:'エラー件数/月' },
+  { id:'kintai_remind',  scope:'kintai',  label:'上長リマインド',                             minPP:15,  countKey:'approver', defCount:10, note:'承認者数' },
+  { id:'kintai_fin',     scope:'kintai',  label:'最終確定',                                   minPP:60,  countKey:'fixed1',   defCount:1,  note:'月1回' },
+  { id:'kintai_sched',   scope:'kintai',  label:'タスク管理表・次月スケジュール作成',         minPP:60,  countKey:'fixed1',   defCount:1,  note:'月1回' },
+  // 給与
+  { id:'kyuyo_import',   scope:'kyuyo',   label:'勤怠データ取り込み',                        minPP:30,  countKey:'fixed1',   defCount:1,  note:'API連携想定' },
+  { id:'kyuyo_check',    scope:'kyuyo',   label:'給与計算（勤怠反映チェック）',              minPP:30,  countKey:'fixed1',   defCount:1,  note:'' },
+  { id:'kyuyo_ouen',     scope:'kyuyo',   label:'応援勤怠表作成',                            minPP:180, countKey:'ouen',     defCount:1,  note:'多拠点ヘルプがある場合' },
+  { id:'kyuyo_master',   scope:'kyuyo',   label:'給与計算（マスターデータ修正登録）',        minPP:10,  countKey:'nyusha_taisha', defCount:0, note:'入退社件数合計' },
+  { id:'kyuyo_teate',    scope:'kyuyo',   label:'給与計算（手当控除作成・インポート）',      minPP:60,  countKey:'teate',    defCount:5,  note:'手当種類数' },
+  { id:'kyuyo_result',   scope:'kyuyo',   label:'給与計算（結果チェック）',                  minPP:120, countKey:'fixed1',   defCount:1,  note:'' },
+  { id:'kyuyo_list',     scope:'kyuyo',   label:'勤怠支給控除一覧表の作成',                 minPP:120, countKey:'fixed1',   defCount:1,  note:'' },
+  { id:'kyuyo_fb',       scope:'kyuyo',   label:'振込データ作成・Web明細配信',              minPP:60,  countKey:'fixed1',   defCount:1,  note:'' },
+  { id:'kyuyo_sched',    scope:'kyuyo',   label:'タスク管理表・次月スケジュール作成',        minPP:60,  countKey:'fixed1',   defCount:1,  note:'月1回' },
+  // 入退社
+  { id:'nyusha_reg',     scope:'nyutai',  label:'人事・勤怠・給与（入社データ登録）',       minPP:35,  countKey:'nyusha',   defCount:0,  note:'月平均入社数' },
+  { id:'taisha_reg',     scope:'nyutai',  label:'人事・勤怠・給与（退社データ登録）',       minPP:20,  countKey:'taisha',   defCount:0,  note:'月平均退社数' },
+  { id:'sharoushi',      scope:'nyutai',  label:'社労士連携（入退社・社保手続き）',         minPP:30,  countKey:'sharoushi',defCount:0,  note:'入退社+月額変更件数' },
+  // 各種変更
+  { id:'gessa',          scope:'henkou',  label:'月額変更届',                               minPP:30,  countKey:'henkou',   defCount:5,  note:'月平均件数' },
+  { id:'jinjou',         scope:'henkou',  label:'身上変更',                                 minPP:15,  countKey:'henkou',   defCount:5,  note:'月平均件数' },
+  { id:'ido',            scope:'henkou',  label:'異動届出書（住民税切替）',                 minPP:30,  countKey:'ido',      defCount:5,  note:'月平均件数' },
+  // 有給
+  { id:'yukyu_mgr',      scope:'yukyu',   label:'有給休暇データ管理・アラート',             minPP:30,  countKey:'yukyu',    defCount:5,  note:'アラート件数/月' },
+  { id:'freevac',        scope:'yukyu',   label:'フリーバカンス（有給休暇入力）',           minPP:5,   countKey:'freevac',  defCount:0,  note:'アルバイト有給件数' },
+  // 年次
+  { id:'nenmatsu_adj',   scope:'nenmatsu',label:'年末調整',                                 minPP:10,  countKey:'nenmatsu', defCount:0,  note:'対象人数' },
+  { id:'santei',         scope:'nenmatsu',label:'算定基礎届',                               minPP:10,  countKey:'santei',   defCount:0,  note:'対象人数' },
+  { id:'rodo_hoken',     scope:'nenmatsu',label:'労働保険更新',                             minPP:120, countKey:'fixed1',   defCount:1,  note:'年1回' },
+  // 給与システム導入
+  { id:'sys_k_hearing',   scope:'sys_kyuyo', label:'就業規則・設定内容確認・事業所設定',              minPP:180, countKey:'fixed1',  defCount:1,  note:'初月・確認のやり取り含む' },
+  { id:'sys_k_master',    scope:'sys_kyuyo', label:'従業員（家族）情報インポートデータ作成・登録',    minPP:120, countKey:'fixed1',  defCount:1,  note:'' },
+  { id:'sys_k_chingin',   scope:'sys_kyuyo', label:'勤務賃金設定',                                   minPP:15,  countKey:'chingin', defCount:4,  note:'雇用形態数' },
+  { id:'sys_k_teate',     scope:'sys_kyuyo', label:'手当控除設定',                                   minPP:10,  countKey:'teate',   defCount:5,  note:'手当種類数' },
+  { id:'sys_k_teate_imp', scope:'sys_kyuyo', label:'手当控除データインポート作成・登録（3ヶ月分）',   minPP:10,  countKey:'teate3m', defCount:15, note:'手当種類×3ヶ月' },
+  { id:'sys_k_diff',      scope:'sys_kyuyo', label:'打合せ・計算結果照合・差異検証（3ヶ月分）',      minPP:90,  countKey:'fixed3',  defCount:3,  note:'旧システムとの照合' },
+  { id:'sys_k_kintai_lnk',scope:'sys_kyuyo', label:'勤怠連携設定確認',                               minPP:90,  countKey:'fixed1',  defCount:1,  note:'' },
+  { id:'sys_k_flow',      scope:'sys_kyuyo', label:'運用フロー構築・設定',                           minPP:600, countKey:'fixed1',  defCount:1,  note:'' },
+  { id:'sys_k_manual',    scope:'sys_kyuyo', label:'マニュアル作成（作業者用）',                     minPP:420, countKey:'fixed1',  defCount:1,  note:'' },
+  { id:'sys_k_mtg',       scope:'sys_kyuyo', label:'打合せ（クライアントとの調整MTG）',              minPP:60,  countKey:'mtg3',    defCount:3,  note:'3回を想定' },
+  { id:'sys_k_account',   scope:'sys_kyuyo', label:'従業員アカウント発行・案内',                     minPP:5,   countKey:'emp_acc', defCount:0,  note:'従業員数×5分' },
+  // 勤怠システム導入
+  { id:'sys_t_hearing',   scope:'sys_kintai', label:'勤怠設定内容確認・現状管理方法把握',             minPP:180, countKey:'fixed1',   defCount:1,  note:'初月・確認のやり取り含む' },
+  { id:'sys_t_emp_imp',   scope:'sys_kintai', label:'従業員データインポート',                         minPP:120, countKey:'fixed1',   defCount:1,  note:'' },
+  { id:'sys_t_kyuka',     scope:'sys_kintai', label:'休暇・勤務パターン・グループ設定',               minPP:90,  countKey:'fixed1',   defCount:1,  note:'' },
+  { id:'sys_t_org',       scope:'sys_kintai', label:'組織設定（所属・承認フロー）',                   minPP:15,  countKey:'offices',  defCount:0,  note:'拠点数' },
+  { id:'sys_t_shift',     scope:'sys_kintai', label:'シフト登録',                                     minPP:10,  countKey:'shift',    defCount:10, note:'パターン数' },
+  { id:'sys_t_yukyu_set', scope:'sys_kintai', label:'有給登録（現残日数確認含む）',                   minPP:240, countKey:'fixed1',   defCount:1,  note:'' },
+  { id:'sys_t_approve',   scope:'sys_kintai', label:'申請承認フロー登録（承認者設定含む）',           minPP:10,  countKey:'approver', defCount:10, note:'承認パターン数' },
+  { id:'sys_t_verify',    scope:'sys_kintai', label:'動作確認・調整（2ヶ月分）',                     minPP:120, countKey:'fixed2',   defCount:2,  note:'' },
+  { id:'sys_t_linkset',   scope:'sys_kintai', label:'勤怠連携設定（Excelデータ加工等）',             minPP:60,  countKey:'fixed1',   defCount:1,  note:'' },
+  { id:'sys_t_account',   scope:'sys_kintai', label:'従業員アカウント招待・発行・案内',               minPP:5,   countKey:'emp_acc',  defCount:0,  note:'従業員数×5分' },
+  { id:'sys_t_flow',      scope:'sys_kintai', label:'運用フロー構築',                                 minPP:600, countKey:'fixed1',   defCount:1,  note:'' },
+  { id:'sys_t_manual',    scope:'sys_kintai', label:'マニュアル作成（作業者用・従業員用）',           minPP:900, countKey:'fixed1',   defCount:1,  note:'' },
+  { id:'sys_t_mtg',       scope:'sys_kintai', label:'打合せ（クライアントとの調整MTG）',              minPP:60,  countKey:'mtg3',     defCount:3,  note:'3回を想定' },
+  // 共通
+  { id:'comm',           scope:'always',  label:'確認事項コミュニケーション',               minPP:60,  countKey:'fixed0',   defCount:0,  note:'安定後は0' },
+  { id:'manual',         scope:'always',  label:'マニュアル作成・管理資料作成',             minPP:60,  countKey:'fixed0',   defCount:0,  note:'安定後は0' },
+  { id:'intro',          scope:'always',  label:'導入セット（契約初月のみ）',               minPP:420, countKey:'fixed0',   defCount:0,  note:'契約初月のみ' },
+];
+
+// ========== 状態 ==========
+let state = {
+  scopeActive: { kyuyo:false, kintai:false, nyutai:false, henkou:false, yukyu:false, nenmatsu:false, sys_kyuyo:false, sys_kintai:false },
+  counts: {},
+  manualFlags: {},
+  customRows: [],
+  hearing: {},
+};
+
+// ========== 初期化 ==========
+window.addEventListener('load', () => {
+  renderScopes();
+  initCounts({});
+  renderEstTable();
+  recalc();
+});
+
+// ========== 委託範囲UI ==========
+function renderScopes() {
+  const grid = document.getElementById('scopeGrid');
+  grid.innerHTML = SCOPES.map(s => `
+    <div class="scope-item ${state.scopeActive[s.id] ? 'active' : ''}" id="scope_${s.id}" onclick="toggleScope('${s.id}')">
+      <div class="scope-icon">${s.icon}</div>
+      <div class="scope-name">${s.name}</div>
+      <div class="scope-desc">${s.desc}</div>
+    </div>`).join('');
+}
+
+function toggleScope(id) {
+  state.scopeActive[id] = !state.scopeActive[id];
+  document.getElementById('scope_' + id).classList.toggle('active', state.scopeActive[id]);
+  renderEstTable();
+  recalc();
+}
+
+// 申し送りから委託範囲を推定
+function inferScope(text) {
+  const t = text.toLowerCase();
+  const neg = ['除外','対象外','不要','なし','除く','今回は','委託しない'];
+  SCOPES.forEach(s => {
+    const hit = s.keywords.some(k => t.includes(k.toLowerCase()));
+    // ネガティブワードが近くにある場合はOFFにする
+    let negHit = false;
+    if (hit) {
+      s.keywords.forEach(k => {
+        const idx = t.indexOf(k.toLowerCase());
+        if (idx >= 0) {
+          const ctx = t.substring(Math.max(0, idx - 20), idx + 30);
+          if (neg.some(n => ctx.includes(n))) negHit = true;
+        }
+      });
+    }
+    if (hit && !negHit) state.scopeActive[s.id] = true;
+  });
+  renderScopes();
+}
+
+// ========== 件数初期化 ==========
+function initCounts(d) {
+  const emp = d.empTotal || 0;
+  const nyusha = d.nyusha || 0;
+  const taisha = d.taisha || 0;
+  const henkou = d.henkou || 5;
+  const albEmp = d.albEmp || 0;
+  const offices = d.offices || 1;
+
+  const calc = {
+    fixed0: 0,
+    fixed1: 1,
+    fixed2: 2,
+    fixed3: 3,
+    error: Math.min(Math.max(Math.round(emp * 0.03), 5), 40),
+    approver: Math.min(offices * 2 + 2, 20),
+    nyusha_taisha: nyusha + taisha,
+    ouen: offices >= 3 ? 1 : 0,
+    teate: offices >= 5 ? 5 : 3,
+    teate3m: (offices >= 5 ? 5 : 3) * 3,
+    nyusha: nyusha,
+    taisha: taisha,
+    sharoushi: nyusha + taisha + Math.round(henkou * 0.5),
+    henkou: henkou,
+    ido: 5,
+    yukyu: Math.max(Math.round(emp * 0.015), 3),
+    freevac: albEmp ? Math.round(albEmp * 0.08) : 0,
+    nenmatsu: d.nenmatsuCount || emp,
+    santei: d.santeiCount || Math.round(emp * 0.3),
+    // システム導入用
+    chingin: 4,
+    shift: 10,
+    mtg3: 3,
+    emp_acc: emp || 0,
+    offices: offices,
+  };
+
+  TASK_MASTER.forEach(t => {
+    if (!state.manualFlags[t.id]) {
+      state.counts[t.id] = calc[t.countKey] !== undefined ? calc[t.countKey] : t.defCount;
+    }
+  });
+}
+
+// ========== 見積もりテーブル描画 ==========
+function renderEstTable() {
+  const wrap = document.getElementById('estTable');
+
+  // アクティブなスコープのタスクを収集
+  const activeTasks = TASK_MASTER.filter(t =>
+    t.scope === 'always' || state.scopeActive[t.scope]
+  );
+
+  if (activeTasks.length === 0 && state.customRows.length === 0) {
+    wrap.innerHTML = '<div style="padding:1rem;text-align:center;color:#aaa;font-size:13px;">上のSTEP3で委託範囲を選択してください</div>';
+    return;
+  }
+
+  // スコープごとにグループ化
+  const scopeGroups = {};
+  activeTasks.forEach(t => {
+    const key = t.scope;
+    if (!scopeGroups[key]) scopeGroups[key] = [];
+    scopeGroups[key].push(t);
+  });
+
+  const scopeLabels = {
+    kintai: '【勤怠管理】',
+    kyuyo: '【給与計算】',
+    nyutai: '【入退社手続き】',
+    henkou: '【各種変更手続き】',
+    yukyu: '【有給管理】',
+    nenmatsu: '【年次処理】',
+    sys_kintai: '【勤怠システム導入】',
+    sys_kyuyo: '【給与システム導入】',
+    always: '【共通業務】',
+  };
+
+  const scopeOrder = ['kintai','kyuyo','nyutai','henkou','yukyu','nenmatsu','sys_kintai','sys_kyuyo','always'];
+
+  let html = `<div class="est-header">
+    <span>業務項目</span><span>分/件</span><span>件数</span><span>合計(分)</span><span></span>
+  </div>`;
+
+  scopeOrder.forEach(sid => {
+    if (!scopeGroups[sid]) return;
+    const isSys = sid.startsWith('sys_');
+    html += `<div class="est-section-title${isSys?' sys':''}">${scopeLabels[sid]}</div>`;
+    scopeGroups[sid].forEach(t => {
+      const cnt = state.counts[t.id] || 0;
+      const total = t.minPP * cnt;
+      const isManual = state.manualFlags[t.id];
+      html += `<div class="est-row" id="row_${t.id}">
+        <div class="est-label" title="${t.note||''}">${t.label}</div>
+        <div style="text-align:right;font-size:12px;color:#aaa;">${t.minPP}</div>
+        <input class="est-input ${isManual?'manual':''}" type="number" min="0" id="cnt_${t.id}" value="${cnt}"
+               oninput="onCntChange('${t.id}',this.value)">
+        <div class="est-total" id="tot_${t.id}">${total.toLocaleString()}</div>
+        <div></div>
+      </div>`;
+    });
+  });
+
+  // カスタム行
+  if (state.customRows.length > 0) {
+    html += `<div class="est-section-title">【カスタム項目】</div>`;
+    state.customRows.forEach(r => {
+      const total = r.minPP * r.count;
+      html += `<div class="est-row" id="crow_${r.id}">
+        <div class="est-label">${r.label}</div>
+        <div style="text-align:right;font-size:12px;color:#aaa;">${r.minPP}</div>
+        <input class="est-input manual" type="number" min="0" id="ccnt_${r.id}" value="${r.count}"
+               oninput="onCustomCntChange('${r.id}',this.value)">
+        <div class="est-total" id="ctot_${r.id}">${total.toLocaleString()}</div>
+        <button class="est-del" onclick="deleteCustomRow('${r.id}')" title="削除">×</button>
+      </div>`;
+    });
+  }
+
+  // 加算項目
+  html += `<div class="est-section-title" style="background:#fff3e0;color:#a05000;">【加算項目（自動）】</div>`;
+  html += `<div class="est-row"><div class="est-label">フロントディレクション時間（全体の20%）</div><div style="text-align:right;font-size:12px;color:#aaa;">-</div><div style="text-align:right;font-size:12px;color:#aaa;">自動</div><div class="est-total" id="tot_front">-</div><div></div></div>`;
+  html += `<div class="est-row"><div class="est-label">その他（社内MTG・検討）（全体の3.5%）安定後</div><div style="text-align:right;font-size:12px;color:#aaa;">-</div><div style="text-align:right;font-size:12px;color:#aaa;">自動</div><div class="est-total" id="tot_other">-</div><div></div></div>`;
+
+  wrap.innerHTML = html;
+}
+
+function onCntChange(id, val) {
+  state.counts[id] = parseInt(val) || 0;
+  state.manualFlags[id] = true;
+  const t = TASK_MASTER.find(x => x.id === id);
+  if (t) document.getElementById('tot_' + id).textContent = (t.minPP * state.counts[id]).toLocaleString();
+  const el = document.getElementById('cnt_' + id);
+  if (el) el.classList.add('manual');
+  recalc();
+}
+
+function onCustomCntChange(id, val) {
+  const r = state.customRows.find(x => x.id === id);
+  if (r) {
+    r.count = parseInt(val) || 0;
+    const el = document.getElementById('ctot_' + id);
+    if (el) el.textContent = (r.minPP * r.count).toLocaleString();
+  }
+  recalc();
+}
+
+function addCustomRow() {
+  const label = document.getElementById('add_label').value.trim();
+  const minPP = parseInt(document.getElementById('add_min').value) || 30;
+  const count = parseInt(document.getElementById('add_count').value) || 1;
+  if (!label) { alert('業務名を入力してください'); return; }
+  const id = 'c_' + Date.now();
+  state.customRows.push({ id, label, minPP, count });
+  document.getElementById('add_label').value = '';
+  document.getElementById('add_min').value = '';
+  document.getElementById('add_count').value = '';
+  renderEstTable();
+  recalc();
+}
+
+function deleteCustomRow(id) {
+  state.customRows = state.customRows.filter(r => r.id !== id);
+  renderEstTable();
+  recalc();
+}
+
+// ========== 再計算 ==========
+function recalc() {
+  let baseMin = 0;
+  const activeTasks = TASK_MASTER.filter(t => t.scope === 'always' || state.scopeActive[t.scope]);
+  activeTasks.forEach(t => { baseMin += t.minPP * (state.counts[t.id] || 0); });
+  state.customRows.forEach(r => { baseMin += r.minPP * r.count; });
+
+  const frontMin = Math.round(baseMin * 0.2);
+  const otherMin = Math.round(baseMin * 0.035);
+  const totalMin = baseMin + frontMin + otherMin;
+  const totalH = totalMin / 60;
+  const unit = parseInt(document.getElementById('f_unit')?.value) || 7500;
+  const price = Math.round(totalH * unit);
+
+  const fEl = document.getElementById('tot_front');
+  const oEl = document.getElementById('tot_other');
+  if (fEl) fEl.textContent = frontMin.toLocaleString();
+  if (oEl) oEl.textContent = otherMin.toLocaleString();
+
+  document.getElementById('s_h').textContent = (baseMin/60).toFixed(1);
+  document.getElementById('s_p').textContent = '¥' + price.toLocaleString();
+}
+
+function getTotals() {
+  let baseMin = 0;
+  const activeTasks = TASK_MASTER.filter(t => t.scope === 'always' || state.scopeActive[t.scope]);
+  activeTasks.forEach(t => { baseMin += t.minPP * (state.counts[t.id] || 0); });
+  state.customRows.forEach(r => { baseMin += r.minPP * r.count; });
+  const frontMin = Math.round(baseMin * 0.2);
+  const otherMin = Math.round(baseMin * 0.035);
+  const totalMin = baseMin + frontMin + otherMin;
+  return { baseMin, frontMin, otherMin, totalMin, totalH: totalMin/60 };
+}
+
+// ========== ファイルアップロード ==========
+function dov(e) { e.preventDefault(); document.getElementById('uploadArea').classList.add('dragover'); }
+function dol(e) { document.getElementById('uploadArea').classList.remove('dragover'); }
+function ddr(e) { e.preventDefault(); document.getElementById('uploadArea').classList.remove('dragover'); const f=e.dataTransfer.files[0]; if(f) processFile(f); }
+function onFile(e) { const f=e.target.files[0]; if(f) processFile(f); }
+
+function processFile(file) {
+  if (!file.name.endsWith('.xlsx')) { alert('.xlsxファイルを選択してください'); return; }
+  const reader = new FileReader();
+  reader.onload = (e) => {
+    try {
+      const wb = XLSX.read(new Uint8Array(e.target.result), { type:'array' });
+      const d = parseHearing(wb);
+      state.hearing = d;
+      applyHearing(d);
+      showParsed(d);
+      document.getElementById('uploadArea').classList.add('uploaded');
+      document.getElementById('ufname').textContent = '✓ ' + file.name;
+      document.getElementById('sn1').classList.add('done');
+      // 申し送りがあれば推定
+      const sn = document.getElementById('salesNote').value;
+      if (sn) inferScope(sn);
+    } catch(err) { alert('読み込みエラー: ' + err.message); }
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+// 申し送り変更時にリアルタイムで委託範囲を推定
+document.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('salesNote').addEventListener('input', function() {
+    if (this.value.length > 20) inferScope(this.value);
+  });
+});
+
+function parseHearing(wb) {
+  const d = {};
+  wb.SheetNames.forEach(sname => {
+    const ws = wb.Sheets[sname];
+    const rows = XLSX.utils.sheet_to_json(ws, { header:1, defval:'' });
+    rows.forEach(row => {
+      const q = String(row[0]||'').trim();
+      const a = String(row[1]||'').trim();
+      if (!q||!a||q==='質問') return;
+      if (q.includes('従業員数')) d.empTotal = exN(a);
+      if (q.includes('雇用形態とそれぞれの人数')) { d.empDetail=a; const m=a.match(/アルバイト[：:]\s*(\d+)/); if(m) d.albEmp=parseInt(m[1]); }
+      if (q.includes('雇用形態とそれぞれの給与形態')) d.payType=a;
+      if (q.match(/^拠点数/)) d.offices=exN(a);
+      if (q.includes('勤怠管理システム')) d.kintaiSys=a;
+      if (q.includes('給与計算システム')) d.kyuyoSys=a;
+      if (q.includes('給与締め日')) d.closing=a;
+      if (q.includes('入社数')) d.nyushaRaw=a;
+      if (q.includes('退社数')) d.taishaRaw=a;
+      if (q.includes('月額変更届')) d.gessaRaw=a;
+      if (q.includes('身上変更')) d.jinjouRaw=a;
+      if (q.includes('年末調整　対象') || q.includes('年末調整対象')) d.nenmatsuCount=exN(a);
+      if (q.includes('算定基礎')) d.santeiCount=exN(a);
+      if (q.includes('勤怠エラー委託')) d.kintaiDelegated = a.includes('対応中') || a.includes('委託');
+    });
+  });
+  d.nyusha = exMaxN(d.nyushaRaw||'');
+  d.taisha = exMaxN(d.taishaRaw||'');
+  d.henkou = (exN(d.gessaRaw||'')||0) + (exN(d.jinjouRaw||'')||0) || 10;
+  return d;
+}
+
+function exN(s) { const m=String(s).match(/(\d+)/); return m?parseInt(m[1]):0; }
+function exMaxN(s) { const m=String(s).match(/(\d+)[〜~\-－](\d+)/); if(m) return parseInt(m[2]); return exN(s); }
+
+function applyHearing(d) {
+  sv('f_company', '');
+  sv('f_emp', d.empTotal||'');
+  sv('f_offices', d.offices||'');
+  sv('f_nyusha', d.nyusha||'');
+  sv('f_taisha', d.taisha||'');
+  sv('f_henkou', d.henkou||'');
+  sv('f_kintai', d.kintaiSys||'');
+  sv('f_kyuyo', d.kyuyoSys||'');
+
+  // 勤怠が既に委託中の場合はkintaiをOFF
+  if (d.kintaiDelegated) state.scopeActive['kintai'] = false;
+
+  initCounts(d);
+  renderEstTable();
+  recalc();
+  document.getElementById('sn4').classList.add('done');
+  document.getElementById('sn5').classList.add('done');
+}
+
+function sv(id, val) { const el=document.getElementById(id); if(el&&val!=='') el.value=val; }
+
+function showParsed(d) {
+  const items = [
+    ['従業員数', (d.empTotal||'-')+'名'], ['内訳', d.empDetail||'-'],
+    ['拠点数', (d.offices||'-')+'拠点'], ['勤怠システム', d.kintaiSys||'-'],
+    ['給与システム', d.kyuyoSys||'-'], ['締め日', d.closing||'-'],
+    ['入社/月(最大)', (d.nyusha||'-')+'名'], ['退社/月(最大)', (d.taisha||'-')+'名'],
+  ];
+  document.getElementById('parsedGrid').innerHTML = items.map(([l,v]) =>
+    `<div class="pi"><div class="pl">${l}</div><div class="pv">${v}</div></div>`).join('');
+  document.getElementById('parsedBox').classList.add('show');
+}
+
+// ========== リセット ==========
+function resetAll() {
+  state = { scopeActive:{kyuyo:false,kintai:false,nyutai:false,henkou:false,yukyu:false,nenmatsu:false,sys_kyuyo:false,sys_kintai:false}, counts:{}, manualFlags:{}, customRows:[], hearing:{} };
+  document.getElementById('uploadArea').classList.remove('uploaded');
+  document.getElementById('ufname').textContent = '';
+  document.getElementById('parsedBox').classList.remove('show');
+  document.getElementById('fi').value = '';
+  document.getElementById('salesNote').value = '';
+  ['f_company','f_emp','f_offices','f_nyusha','f_taisha','f_henkou','f_kintai','f_kyuyo'].forEach(id=>{ const el=document.getElementById(id); if(el) el.value=''; });
+  document.getElementById('f_unit').value = '7500';
+  ['sn1','sn4','sn5'].forEach(id => document.getElementById(id).classList.remove('done'));
+  renderScopes();
+  initCounts({});
+  renderEstTable();
+  recalc();
+  window.scrollTo({top:0,behavior:'smooth'});
+}
+
+// ========== Excelダウンロード ==========
+function downloadExcel() {
+  const company = document.getElementById('f_company').value || '株式会社〇〇';
+  const emp     = document.getElementById('f_emp').value || '';
+  const offices = document.getElementById('f_offices').value || '';
+  const kintai  = document.getElementById('f_kintai').value || '';
+  const kyuyo   = document.getElementById('f_kyuyo').value || '';
+  const unit    = parseInt(document.getElementById('f_unit').value) || 7500;
+  const sales   = document.getElementById('f_sales') ? document.getElementById('f_sales').value : document.getElementById('salesNote').value;
+  const today   = new Date().toLocaleDateString('ja-JP');
+
+  const { baseMin, frontMin, otherMin, totalMin, totalH } = getTotals();
+  const price = Math.round(totalH * unit);
+
+  const activeScopes = SCOPES.filter(s => state.scopeActive[s.id]).map(s=>s.name).join('・') || '（未選択）';
+  const d = state.hearing;
+
+  const wsData = [];
+  wsData.push([null, company, emp?Number(emp):null, offices?offices+'拠点':null, null, null, d.closing||'']);
+  wsData.push([null, null, '1名あたり（分）', '対応人数', '安定後の月次業務', null, d.empDetail||'']);
+  wsData.push([null, '全体人数', emp?Number(emp):null, null, null, null, d.payType||'']);
+  wsData.push([null, '見積時間（分）', null, null, totalMin, null, '勤怠：'+kintai+' / 給与：'+kyuyo]);
+  wsData.push([null, '見積時間（時間）', null, null, parseFloat((totalMin/60/24).toFixed(4)), null, '']);
+  wsData.push([null, '見積時間（時間）', null, null, parseFloat(totalH.toFixed(2)), null, '委託範囲：'+activeScopes]);
+  wsData.push([null, 'あまり時間（時間）', null, null, null, null, null]);
+  wsData.push([null, '見積金額（円）', unit, null, price, null, null]);
+
+  const scopeOrder = ['kintai','kyuyo','nyutai','henkou','yukyu','nenmatsu','sys_kintai','sys_kyuyo','always'];
+  const scopeLabels = {
+    kintai:'【勤怠管理】', kyuyo:'【給与計算】', nyutai:'【入退社手続き】',
+    henkou:'【各種変更手続き】', yukyu:'【有給管理】', nenmatsu:'【年次処理】',
+    sys_kintai:'【勤怠システム導入】', sys_kyuyo:'【給与システム導入】', always:'【共通業務】'
+  };
+  const activeTasks = TASK_MASTER.filter(t => t.scope==='always' || state.scopeActive[t.scope]);
+
+  scopeOrder.forEach(sid => {
+    const group = activeTasks.filter(t => t.scope===sid);
+    if (!group.length) return;
+    wsData.push([null, scopeLabels[sid], null, null, null, null, null]);
+    group.forEach(t => {
+      const cnt = state.counts[t.id]||0;
+      wsData.push([null, t.label, t.minPP, cnt, t.minPP*cnt||null, null, t.note||'']);
+    });
+  });
+
+  if (state.customRows.length) {
+    wsData.push([null, '【カスタム項目】']);
+    state.customRows.forEach(r => {
+      wsData.push([null, r.label, r.minPP, r.count, r.minPP*r.count||null, null, '']);
+    });
+  }
+
+  wsData.push([null, 'フロントディレクション時間（全体の20%）', null, null, frontMin, null, '基本業務合計の20%']);
+  wsData.push([null, 'その他（社内MTG・検討）（全体の3.5%）※安定後', null, null, otherMin, null, '基本業務合計の3.5%']);
+  wsData.push([null]);
+  wsData.push([null, '月間合計業務時間（時間）', null, null, parseFloat(totalH.toFixed(2)), null, 'フロント・その他含む']);
+  wsData.push([null, '月額見積金額（税別）', unit, '円/時間', price, null, totalH.toFixed(1)+'h × ¥'+unit.toLocaleString()]);
+  wsData.push([null]);
+  wsData.push([null, '【委託範囲】', activeScopes]);
+  wsData.push([null]);
+  wsData.push([null, '【営業申し送り】']);
+  (document.getElementById('salesNote').value||'').split('\n').forEach(l => wsData.push([null, l]));
+  wsData.push([null]);
+  wsData.push([null, '作成日', today]);
+
+  const ws = XLSX.utils.aoa_to_sheet(wsData);
+  ws['!cols'] = [{wch:3},{wch:44},{wch:14},{wch:14},{wch:18},{wch:4},{wch:50}];
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, company.replace(/[\/\\:*?"<>|]/g,'').slice(0,31));
+  XLSX.writeFile(wb, `見積もり_${company.replace(/[\/\\:*?"<>|]/g,'')}_${new Date().toISOString().slice(0,10)}.xlsx`);
+}
+</script>
+</body>
+</html>
